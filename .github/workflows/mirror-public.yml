@@ -79,11 +79,30 @@ jobs:
             echo "::warning::Tag $tag does not point to a commit on main and is not mirrored."
           done
 
-          # Existing tags with the same target are left alone. A tag that exists in the
-          # public repository with a different target is rejected and fails the job.
-          if [ "${#tags[@]}" -gt 0 ]; then
-            git push public "${tags[@]/#/refs/tags/}"
-          fi
+          # Tags in the public repository: name -> object ID (the tag object for annotated
+          # tags, the same ID that git rev-parse returns for the local tag).
+          public_refs=$(git ls-remote --tags public)
+          declare -A public_tags=()
+          while read -r oid ref; do
+            [ -n "$ref" ] || continue
+            [[ $ref == *'^{}' ]] && continue
+            public_tags["${ref#refs/tags/}"]=$oid
+          done <<< "$public_refs"
+
+          # Push missing tags one at a time: GitHub creates no push event when more than
+          # three tags are pushed at once, and the public repository publishes to TestPyPI
+          # on tag push. Tags that already exist in the public repository are never changed.
+          failed=0
+          for tag in "${tags[@]}"; do
+            public_oid=${public_tags[$tag]:-}
+            if [ -z "$public_oid" ]; then
+              git push public "refs/tags/$tag" || failed=1
+            elif [ "$public_oid" != "$(git rev-parse "refs/tags/$tag")" ]; then
+              echo "::error::Tag $tag exists in the public repository with a different target. It is not changed."
+              failed=1
+            fi
+          done
+          exit "$failed"
 
       # GitHub-hosted runners are discarded after the job anyway. This keeps the private
       # key from being left behind if the job ever runs on a self-hosted runner.
