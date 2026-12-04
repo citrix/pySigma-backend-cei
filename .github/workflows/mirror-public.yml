@@ -1,0 +1,92 @@
+# Mirrors this repository to the public repository citrix/pySigma-backend-cei.
+#
+# Only main and the version tags (v*) that point to a commit on main are mirrored:
+# every change on main has been reviewed in a pull request. Tags on other commits are
+# skipped with a warning. Nothing is force-pushed or deleted in the public repository.
+#
+# One-time setup:
+# - citrix/pySigma-backend-cei: Settings > Deploy keys > add the public key with
+#   "Allow write access".
+# - This repository: Settings > Environments > "public-mirror", deployment branches
+#   limited to "main", with the private key as environment secret
+#   PUBLIC_MIRROR_DEPLOY_KEY. Workflows running on other branches or on tags can
+#   therefore not read the key.
+name: Mirror to public repository
+
+on:
+  push:
+    branches: [main]
+  # A version tag pushed (or a release published) here starts "Release to PyPI".
+  # workflow_run always runs this file from main, so an unreviewed tag cannot change
+  # what this workflow does.
+  workflow_run:
+    workflows: [Release to PyPI]
+    types: [requested]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-public
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.repository == 'csg-citrix-uberagent/pySigma-backend-cei'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: public-mirror
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Configure deploy key
+        env:
+          DEPLOY_KEY: ${{ secrets.PUBLIC_MIRROR_DEPLOY_KEY }}
+          # Host key of github.com, from https://api.github.com/meta
+          GITHUB_HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::Secret PUBLIC_MIRROR_DEPLOY_KEY is not set in environment public-mirror."
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/public_mirror
+          chmod 600 ~/.ssh/public_mirror
+          printf 'github.com %s\n' "$GITHUB_HOST_KEY" > ~/.ssh/known_hosts
+          git config core.sshCommand "ssh -i $HOME/.ssh/public_mirror -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
+
+      - name: Push main and version tags
+        env:
+          PUBLIC_REMOTE: git@github.com:citrix/pySigma-backend-cei.git
+        run: |
+          set -euo pipefail
+          git remote add public "$PUBLIC_REMOTE"
+
+          # Fast-forward only. A rejection means that main in the public repository has
+          # commits that are not in this repository.
+          if ! git push public refs/remotes/origin/main:refs/heads/main; then
+            echo "::error::main in the public repository has diverged. Merge public/main into main here (via pull request), then run this workflow again."
+            exit 1
+          fi
+
+          mapfile -t tags < <(git tag --list 'v*' --merged refs/remotes/origin/main)
+          mapfile -t skipped < <(git tag --list 'v*' --no-merged refs/remotes/origin/main)
+          for tag in "${skipped[@]}"; do
+            echo "::warning::Tag $tag does not point to a commit on main and is not mirrored."
+          done
+
+          # Existing tags with the same target are left alone. A tag that exists in the
+          # public repository with a different target is rejected and fails the job.
+          if [ "${#tags[@]}" -gt 0 ]; then
+            git push public "${tags[@]/#/refs/tags/}"
+          fi
+
+      # GitHub-hosted runners are discarded after the job anyway. This keeps the private
+      # key from being left behind if the job ever runs on a self-hosted runner.
+      - name: Remove deploy key
+        if: always()
+        run: rm -f ~/.ssh/public_mirror

@@ -8,6 +8,9 @@ on:
 
 jobs:
   build-and-publish:
+    # Packages are published only from the public repository. The internal repository
+    # mirrors main and the version tags to it (see mirror-public.yml).
+    if: github.repository == 'citrix/pySigma-backend-cei'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
