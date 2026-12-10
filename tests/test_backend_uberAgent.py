@@ -249,6 +249,31 @@ def test_uberAgent_regex_query1(uberAgent_backend: uberagent):
     ) == ['fieldA regex "foo.*bar" and fieldB == "foo"']
 
 
+@pytest.mark.parametrize(
+    ("modifiers", "prefix"),
+    [
+        ("i", "(?i)"),
+        ("m", "(?m)"),
+        ("s", "(?s)"),
+        ("i|m|s", "(?ims)"),
+    ],
+)
+def test_uberAgent_regex_flag_query(uberAgent_backend: uberagent, modifiers, prefix):
+    assert uberAgent_backend.convert(
+        SigmaCollection.from_yaml(f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    field|re|{modifiers}: foo.*bar
+                condition: sel
+        """)
+    ) == [f'field regex "{prefix}foo.*bar"']
+
+
 def test_uberAgent_regex_query2(uberAgent_backend: uberagent):
     assert uberAgent_backend.convert(
         SigmaCollection.from_yaml("""
