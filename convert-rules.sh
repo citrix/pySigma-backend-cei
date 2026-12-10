@@ -1,5 +1,7 @@
 #!/bin/bash
 
+set -euo pipefail
+
 # -----------------------------------------------------------------------------
 # Script: Sigma Rule Converter
 # -----------------------------------------------------------------------------
@@ -13,7 +15,7 @@
 #     converted rules to an output file. Each output file is named according
 #     to the severity and platform of the rules it contains.
 #
-#     If an output file ends up containing no rules, it is automatically deleted.
+#     If an output file contains no convertible rules, it is included in the empty summary.
 #
 # Usage:
 #     ./convert-rules.sh <base_directory> [pipeline]
@@ -46,15 +48,6 @@ fi
 # Assign base directory from argument
 BASE_DIR="$1"
 
-# Define an associative array with source paths as keys and output files as values
-declare -A configs=(
-    ["sigma-critical"]="uberAgent-ESA-am-sigma-critical"
-    ["sigma-high"]="uberAgent-ESA-am-sigma-high"
-    ["sigma-informational"]="uberAgent-ESA-am-sigma-informational"
-    ["sigma-low"]="uberAgent-ESA-am-sigma-low"
-    ["sigma-medium"]="uberAgent-ESA-am-sigma-medium"
-)
-
 # Pattern and target are the same for all commands
 TARGET="uberagent"
 
@@ -69,24 +62,30 @@ declare -a summaryMessages=()
 declare -a summaryEmptyMessages=()
 
 # Loop over the directories and run the sigma converter command
-for dir in ${BASE_DIR}/*; do
+for dir in "$BASE_DIR"/*; do
 
     if [ -d "$dir" ]; then
         DIR_NAME=$(basename "$dir")
         OUTPUT_FILE="uberAgent-ESA-am-$DIR_NAME.conf"
 
-        # Run the sigma converter command and append the output to the file
-        sigma convert -s -f conf -p "$PIPELINE" -O backend_version="$BACKEND" -t "$TARGET" "$dir" >> "$OUTPUT_FILE"
-
-        # echo "Conversion completed, output saved to $OUTPUT_FILE"
+        # Keep the previous output intact until the whole conversion succeeds.
+        TEMP_OUTPUT_FILE="${OUTPUT_FILE}.tmp"
+        rm -f "$TEMP_OUTPUT_FILE"
+        if sigma convert -s -f conf -p "$PIPELINE" -O backend_version="$BACKEND" -t "$TARGET" "$dir" > "$TEMP_OUTPUT_FILE"; then
+            mv "$TEMP_OUTPUT_FILE" "$OUTPUT_FILE"
+        else
+            status=$?
+            rm -f "$TEMP_OUTPUT_FILE"
+            exit "$status"
+        fi
 
         # Count the occurrences of [ActivityMonitoringRule] in the output file
-        RULE_COUNT_AMR=$(grep -o 'ActivityMonitoringRule' "$OUTPUT_FILE" | wc -l)
-        RULE_COUNT_TDR=$(grep -o 'ThreatDetectionRule' "$OUTPUT_FILE" | wc -l)
-        RULE_COUNT=$(($RULE_COUNT_AMR + $RULE_COUNT_TDR))
+        RULE_COUNT_AMR=$(grep -o 'ActivityMonitoringRule' "$OUTPUT_FILE" | wc -l || true)
+        RULE_COUNT_TDR=$(grep -o 'ThreatDetectionRule' "$OUTPUT_FILE" | wc -l || true)
+        RULE_COUNT=$((RULE_COUNT_AMR + RULE_COUNT_TDR))
 
         # Check if the file contains 0 rules
-        if [ $RULE_COUNT -eq 0 ]; then
+        if [ "$RULE_COUNT" -eq 0 ]; then
             summaryEmptyMessages+=("File $OUTPUT_FILE contains 0 rules.")
         else
             summaryMessages+=("File $OUTPUT_FILE contains $RULE_COUNT rules.")

@@ -167,14 +167,14 @@ class uberagent(TextQueryBackend):
 
     # If True, the flags are prepended as (?x) group at the beginning of the regular expression, e.g. (?i).
     # If this is not supported by the target, it should be set to False.
-    re_flag_prefix: bool = False
+    re_flag_prefix: bool = True
 
     # Mapping from SigmaRegularExpressionFlag values to static string templates that are used in
     # flag_x placeholders in re_expression template.
     # By default, i, m and s are defined. If a flag is not supported by the target query language,
     # remove it from re_flags or don't define it to ensure proper error handling in case of appearance.
     re_flags: Dict[SigmaRegularExpressionFlag, str] = {
-        # SigmaRegularExpressionFlag.IGNORECASE: "i",
+        SigmaRegularExpressionFlag.IGNORECASE: "i",
         # SigmaRegularExpressionFlag.MULTILINE: "m",
         # SigmaRegularExpressionFlag.DOTALL: "s",
     }

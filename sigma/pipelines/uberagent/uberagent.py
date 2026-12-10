@@ -1,3 +1,4 @@
+from copy import deepcopy
 from typing import Dict, List
 
 from sigma.pipelines.common import logsource_windows_process_creation, logsource_windows_image_load, \
@@ -428,7 +429,7 @@ def ua_create_mapping(uaVersion: Version, category: Logsource) -> List[Processin
         ProcessingItem(
             identifier=f"ua_{category.name}_unsupported",
             transformation=FieldDetectionItemFailureTransformation("Cannot transform field <{0}>."),
-            rule_conditions=category.conditions,
+            rule_conditions=deepcopy(category.conditions),
             rule_condition_linking=any,
             field_name_conditions=[ExcludeFieldConditionLowercase(fields=keys)]
         )
@@ -464,7 +465,7 @@ def ua_create_mapping(uaVersion: Version, category: Logsource) -> List[Processin
             ProcessingItem(
                 identifier=f"ua_{category.name}_field_{field}",
                 transformation=FieldMappingTransformationLowercase(fm),
-                rule_conditions=category.conditions,
+                rule_conditions=deepcopy(category.conditions),
                 rule_condition_linking=any,
                 field_name_conditions=[
                     IncludeFieldConditionLowercase(fields=[field])
@@ -479,7 +480,7 @@ def ua_create_mapping(uaVersion: Version, category: Logsource) -> List[Processin
         ProcessingItem(
             identifier=f"ls_fields_{category.name}_state",
             transformation=ReferencedFieldTransformation(),
-            rule_conditions=category.conditions,
+            rule_conditions=deepcopy(category.conditions),
             rule_condition_linking=any
         )
     )
@@ -489,7 +490,7 @@ def ua_create_mapping(uaVersion: Version, category: Logsource) -> List[Processin
         ProcessingItem(
             identifier=f"ls_{category.name}",
             transformation=ChangeLogsourceCategoryTransformation(category.name),
-            rule_conditions=category.conditions,
+            rule_conditions=deepcopy(category.conditions),
             rule_condition_linking=any
         )
     )

@@ -249,6 +249,22 @@ def test_uberAgent_regex_query1(uberAgent_backend: uberagent):
     ) == ['fieldA regex "foo.*bar" and fieldB == "foo"']
 
 
+def test_uberAgent_regex_ignorecase_query(uberAgent_backend: uberagent):
+    assert uberAgent_backend.convert(
+        SigmaCollection.from_yaml("""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    field|re|i: foo.*bar
+                condition: sel
+        """)
+    ) == ['field regex "(?i)foo.*bar"']
+
+
 def test_uberAgent_regex_query2(uberAgent_backend: uberagent):
     assert uberAgent_backend.convert(
         SigmaCollection.from_yaml("""
