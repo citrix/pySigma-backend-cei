@@ -249,9 +249,18 @@ def test_uberAgent_regex_query1(uberAgent_backend: uberagent):
     ) == ['fieldA regex "foo.*bar" and fieldB == "foo"']
 
 
-def test_uberAgent_regex_ignorecase_query(uberAgent_backend: uberagent):
+@pytest.mark.parametrize(
+    ("modifiers", "prefix"),
+    [
+        ("i", "(?i)"),
+        ("m", "(?m)"),
+        ("s", "(?s)"),
+        ("i|m|s", "(?ims)"),
+    ],
+)
+def test_uberAgent_regex_flag_query(uberAgent_backend: uberagent, modifiers, prefix):
     assert uberAgent_backend.convert(
-        SigmaCollection.from_yaml("""
+        SigmaCollection.from_yaml(f"""
             title: Test
             status: test
             logsource:
@@ -259,10 +268,10 @@ def test_uberAgent_regex_ignorecase_query(uberAgent_backend: uberagent):
                 product: test_product
             detection:
                 sel:
-                    field|re|i: foo.*bar
+                    field|re|{modifiers}: foo.*bar
                 condition: sel
         """)
-    ) == ['field regex "(?i)foo.*bar"']
+    ) == [f'field regex "{prefix}foo.*bar"']
 
 
 def test_uberAgent_regex_query2(uberAgent_backend: uberagent):

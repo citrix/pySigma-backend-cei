@@ -30,7 +30,7 @@ def test_convert_rules_does_not_replace_output_after_failure(tmp_path):
     assert not (tmp_path / f"{output.name}.tmp").exists()
 
 
-def test_convert_rules_does_not_publish_empty_output(tmp_path):
+def test_convert_rules_publishes_empty_output(tmp_path):
     rules = tmp_path / "rules"
     (rules / "sigma-critical-windows").mkdir(parents=True)
     output = tmp_path / "uberAgent-ESA-am-sigma-critical-windows.conf"
@@ -52,6 +52,6 @@ def test_convert_rules_does_not_publish_empty_output(tmp_path):
     )
 
     assert result.returncode == 0
-    assert not output.exists()
+    assert output.read_text() == ""
     assert not (tmp_path / f"{output.name}.tmp").exists()
     assert f"File {output.name} contains 0 rules." in result.stdout

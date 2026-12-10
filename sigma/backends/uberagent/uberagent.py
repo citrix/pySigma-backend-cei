@@ -175,8 +175,8 @@ class uberagent(TextQueryBackend):
     # remove it from re_flags or don't define it to ensure proper error handling in case of appearance.
     re_flags: Dict[SigmaRegularExpressionFlag, str] = {
         SigmaRegularExpressionFlag.IGNORECASE: "i",
-        # SigmaRegularExpressionFlag.MULTILINE: "m",
-        # SigmaRegularExpressionFlag.DOTALL: "s",
+        SigmaRegularExpressionFlag.MULTILINE: "m",
+        SigmaRegularExpressionFlag.DOTALL: "s",
     }
 
     # Case-sensitive string matching expression. String is quoted/escaped like a normal string.

@@ -78,7 +78,7 @@ for dir in "$BASE_DIR"/*; do
             RULE_COUNT=$((RULE_COUNT_AMR + RULE_COUNT_TDR))
 
             if [ "$RULE_COUNT" -eq 0 ]; then
-                rm -f "$TEMP_OUTPUT_FILE" "$OUTPUT_FILE"
+                mv "$TEMP_OUTPUT_FILE" "$OUTPUT_FILE"
                 summaryEmptyMessages+=("File $OUTPUT_FILE contains 0 rules.")
                 continue
             fi
