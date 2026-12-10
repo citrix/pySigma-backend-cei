@@ -72,6 +72,17 @@ for dir in "$BASE_DIR"/*; do
         TEMP_OUTPUT_FILE="${OUTPUT_FILE}.tmp"
         rm -f "$TEMP_OUTPUT_FILE"
         if sigma convert -s -f conf -p "$PIPELINE" -O backend_version="$BACKEND" -t "$TARGET" "$dir" > "$TEMP_OUTPUT_FILE"; then
+            # Count rules before publishing the output file.
+            RULE_COUNT_AMR=$(grep -o 'ActivityMonitoringRule' "$TEMP_OUTPUT_FILE" | wc -l || true)
+            RULE_COUNT_TDR=$(grep -o 'ThreatDetectionRule' "$TEMP_OUTPUT_FILE" | wc -l || true)
+            RULE_COUNT=$((RULE_COUNT_AMR + RULE_COUNT_TDR))
+
+            if [ "$RULE_COUNT" -eq 0 ]; then
+                rm -f "$TEMP_OUTPUT_FILE" "$OUTPUT_FILE"
+                summaryEmptyMessages+=("File $OUTPUT_FILE contains 0 rules.")
+                continue
+            fi
+
             mv "$TEMP_OUTPUT_FILE" "$OUTPUT_FILE"
         else
             status=$?
@@ -79,27 +90,17 @@ for dir in "$BASE_DIR"/*; do
             exit "$status"
         fi
 
-        # Count the occurrences of [ActivityMonitoringRule] in the output file
-        RULE_COUNT_AMR=$(grep -o 'ActivityMonitoringRule' "$OUTPUT_FILE" | wc -l || true)
-        RULE_COUNT_TDR=$(grep -o 'ThreatDetectionRule' "$OUTPUT_FILE" | wc -l || true)
-        RULE_COUNT=$((RULE_COUNT_AMR + RULE_COUNT_TDR))
-
-        # Check if the file contains 0 rules
-        if [ "$RULE_COUNT" -eq 0 ]; then
-            summaryEmptyMessages+=("File $OUTPUT_FILE contains 0 rules.")
-        else
-            summaryMessages+=("File $OUTPUT_FILE contains $RULE_COUNT rules.")
-        fi
+        summaryMessages+=("File $OUTPUT_FILE contains $RULE_COUNT rules.")
     fi
 done
 
 # Print the summary messages
 echo -e "\nSummary:"
-for message in "${summaryMessages[@]}"; do
+for message in "${summaryMessages[@]-}"; do
     echo "$message"
 done
 
 echo -e "\nSummary (empty):"
-for message in "${summaryEmptyMessages[@]}"; do
+for message in "${summaryEmptyMessages[@]-}"; do
     echo "$message"
 done
