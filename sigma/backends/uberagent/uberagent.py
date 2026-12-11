@@ -210,7 +210,10 @@ class uberagent(TextQueryBackend):
     # Expression for comparing two event fields
     # Field comparison expression with the placeholders {field1} and {field2} corresponding to left field and right
     # value side of Sigma detection item
-    field_equals_field_expression: ClassVar[Optional[str]] = None
+    field_equals_field_expression: ClassVar[Optional[str]] = "{field1} == {field2}"
+    field_equals_field_startswith_expression: ClassVar[Optional[str]] = "istartswith({field1}, {field2})"
+    field_equals_field_endswith_expression: ClassVar[Optional[str]] = "iendswith({field1}, {field2})"
+    field_equals_field_contains_expression: ClassVar[Optional[str]] = "icontains({field1}, {field2})"
 
     # If regular field-escaping/quoting is applied to field1 and field2.
     # A custom escaping/quoting can be implemented in the convert_condition_field_eq_field_escape_and_quote method.

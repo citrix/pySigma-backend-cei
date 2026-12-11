@@ -321,3 +321,46 @@ def test_uberAgent_wildcard_match_expression(uberAgent_backend: uberagent):
                 condition: sel
         """)
     ) == ['field like r"%Test%Field"']
+
+
+@pytest.mark.parametrize(
+    ("modifiers", "expected"),
+    [
+        ("fieldref", "fieldA == fieldB"),
+        ("fieldref|startswith", "istartswith(fieldA, fieldB)"),
+        ("fieldref|endswith", "iendswith(fieldA, fieldB)"),
+        ("fieldref|contains", "icontains(fieldA, fieldB)"),
+    ],
+)
+def test_uberAgent_fieldref_query(uberAgent_backend: uberagent, modifiers, expected):
+    assert uberAgent_backend.convert(
+        SigmaCollection.from_yaml(f"""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA|{modifiers}: fieldB
+                condition: sel
+        """)
+    ) == [expected]
+
+
+def test_uberAgent_fieldref_list_query(uberAgent_backend: uberagent):
+    assert uberAgent_backend.convert(
+        SigmaCollection.from_yaml("""
+            title: Test
+            status: test
+            logsource:
+                category: test_category
+                product: test_product
+            detection:
+                sel:
+                    fieldA|fieldref:
+                        - fieldB
+                        - fieldC
+                condition: sel
+        """)
+    ) == ['fieldA == fieldB or fieldA == fieldC']
