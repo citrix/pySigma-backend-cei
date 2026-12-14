@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Optional, Union, List
+from typing import Optional, Union, List, Tuple
 
 from sigma.exceptions import SigmaTransformationError
 from sigma.processing.transformations import (
@@ -7,7 +7,8 @@ from sigma.processing.transformations import (
     FieldMappingTransformation,
     PreprocessingTransformation,
 )
-from sigma.rule import SigmaDetectionItem, SigmaRule, SigmaLogSource
+from sigma.rule import SigmaDetection, SigmaDetectionItem, SigmaRule, SigmaLogSource
+from sigma.types import SigmaFieldReference
 
 
 @dataclass
@@ -40,6 +41,30 @@ class FieldMappingTransformationLowercase(FieldMappingTransformation):
         if field is None:
             return self.mapping.get(field)
         return super().apply_field_name(field.lower())
+
+    def apply_detection_item(
+        self, detection_item: SigmaDetectionItem
+    ) -> Union[SigmaDetection, SigmaDetectionItem, None]:
+        referenced_mappings: List[Tuple[str, List[str]]] = []
+        for value in detection_item.value:
+            if isinstance(value, SigmaFieldReference) and (
+                self.processing_item is None or self.processing_item.match_field_in_value(value)
+            ):
+                mapped = self.apply_field_name(value.field)
+                if mapped is not None and (
+                    self.processing_item is None or self.processing_item.match_field_name(value.field)
+                ):
+                    referenced_mappings.append(
+                        (value.field, [mapped] if isinstance(mapped, str) else list(mapped))
+                    )
+
+        result = super().apply_detection_item(detection_item)
+
+        if result is not None and self._pipeline is not None:
+            for orig_field, mapped_fields in referenced_mappings:
+                self._pipeline.field_mappings.add_mapping(orig_field, mapped_fields)
+
+        return result
 
 
 @dataclass
@@ -74,8 +99,18 @@ class FieldDetectionItemFailureTransformation(DetectionItemFailureTransformation
         Raises:
         - SigmaTransformationError: Raised with the formatted message.
         """
+        field_name = detection_item.field
+        if (
+            self.processing_item is not None
+            and not self.processing_item.match_field_name(detection_item.field)
+        ):
+            for value in detection_item.value:
+                if isinstance(value, SigmaFieldReference) and self.processing_item.match_field_in_value(value):
+                    field_name = value.field
+                    break
+
         raise SigmaTransformationError(
-            self.message.format(detection_item.field),
+            self.message.format(field_name),
             source=detection_item.source,
         )
 
@@ -122,7 +157,8 @@ class ReferencedFieldTransformation(PreprocessingTransformation):
                     f"Expected a set with exactly one element for key '{key}', but got {len(value)} elements instead.")
 
             value_str = str(list(value)[0])  # Convert set to list and get the first element
-            fields.append(value_str)
+            if value_str not in fields:
+                fields.append(value_str)
         self._pipeline.state["Fields"] = fields
 
 @dataclass

@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "pySigma-backend-uberAgent"
-version = "0.3.75"
+version = "0.3.76"
 description = "pySigma uAQL backend"
 authors = ["Citrix Systems, Inc. <info@citrix.com>"]
 license = "MIT"
