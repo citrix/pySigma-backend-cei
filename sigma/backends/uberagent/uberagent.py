@@ -167,16 +167,16 @@ class uberagent(TextQueryBackend):
 
     # If True, the flags are prepended as (?x) group at the beginning of the regular expression, e.g. (?i).
     # If this is not supported by the target, it should be set to False.
-    re_flag_prefix: bool = False
+    re_flag_prefix: bool = True
 
     # Mapping from SigmaRegularExpressionFlag values to static string templates that are used in
     # flag_x placeholders in re_expression template.
     # By default, i, m and s are defined. If a flag is not supported by the target query language,
     # remove it from re_flags or don't define it to ensure proper error handling in case of appearance.
     re_flags: Dict[SigmaRegularExpressionFlag, str] = {
-        # SigmaRegularExpressionFlag.IGNORECASE: "i",
-        # SigmaRegularExpressionFlag.MULTILINE: "m",
-        # SigmaRegularExpressionFlag.DOTALL: "s",
+        SigmaRegularExpressionFlag.IGNORECASE: "i",
+        SigmaRegularExpressionFlag.MULTILINE: "m",
+        SigmaRegularExpressionFlag.DOTALL: "s",
     }
 
     # Case-sensitive string matching expression. String is quoted/escaped like a normal string.
@@ -210,7 +210,10 @@ class uberagent(TextQueryBackend):
     # Expression for comparing two event fields
     # Field comparison expression with the placeholders {field1} and {field2} corresponding to left field and right
     # value side of Sigma detection item
-    field_equals_field_expression: ClassVar[Optional[str]] = None
+    field_equals_field_expression: ClassVar[Optional[str]] = "{field1} == {field2}"
+    field_equals_field_startswith_expression: ClassVar[Optional[str]] = "istartswith({field1}, {field2})"
+    field_equals_field_endswith_expression: ClassVar[Optional[str]] = "iendswith({field1}, {field2})"
+    field_equals_field_contains_expression: ClassVar[Optional[str]] = "icontains({field1}, {field2})"
 
     # If regular field-escaping/quoting is applied to field1 and field2.
     # A custom escaping/quoting can be implemented in the convert_condition_field_eq_field_escape_and_quote method.

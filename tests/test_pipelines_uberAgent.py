@@ -633,3 +633,97 @@ def test_reg_event_uA80():
                     CommandLine: test
                 condition: sel
         """), "conf") == [expected]
+
+
+def test_rule_file_delete_fieldref():
+    expected = \
+        '[ThreatDetectionRule platform=Windows]\n' \
+        'RuleId = f01d1f70-cd41-42ec-9c0b-26dd9c22bf29\n' \
+        'RuleName = Process Deletion of Its Own Executable\n' \
+        'EventType = File.Delete\n' \
+        'Tag = process-deletion-of-its-own-executable\n' \
+        'RiskScore = 50\n' \
+        'Query = File.Path == Process.Path\n' \
+        'GenericProperty1 = File.Path\n'
+
+    assert uberagent(processing_pipeline=uberagent_develop()).convert(
+        SigmaCollection.from_yaml("""
+            title: Process Deletion of Its Own Executable
+            id: f01d1f70-cd41-42ec-9c0b-26dd9c22bf29
+            status: test
+            level: medium
+            logsource:
+                product: windows
+                category: file_delete
+            detection:
+                selection:
+                    TargetFilename|fieldref: Image
+                condition: selection
+        """), "conf") == [expected]
+
+
+def test_rule_fieldref_tracks_referenced_generic_property():
+    expected = \
+        '[ThreatDetectionRule platform=Windows]\n' \
+        'RuleId = 01234567-1234-5678-1234-567890123456\n' \
+        'RuleName = Test\n' \
+        'EventType = Process.Start\n' \
+        'Tag = proc-start-test\n' \
+        'Query = Process.Path == Parent.Path\n' \
+        'GenericProperty1 = Parent.Path\n'
+
+    assert uberagent(processing_pipeline=uberagent_develop()).convert(
+        SigmaCollection.from_yaml("""
+            id: 01234567-1234-5678-1234-567890123456
+            title: Test
+            status: test
+            logsource:
+                product: windows
+                category: process_creation
+            detection:
+                sel:
+                    Image|fieldref: ParentImage
+                condition: sel
+        """), "conf") == [expected]
+
+
+def test_rule_fieldref_deduplicates_mixed_case_generic_properties():
+    expected = \
+        '[ThreatDetectionRule platform=Windows]\n' \
+        'RuleId = 01234567-1234-5678-1234-567890123456\n' \
+        'RuleName = Test\n' \
+        'EventType = Process.Start\n' \
+        'Tag = proc-start-test\n' \
+        'Query = Parent.Path == "C:\\\\a.exe" and Process.Path == Parent.Path\n' \
+        'GenericProperty1 = Parent.Path\n'
+
+    assert uberagent(processing_pipeline=uberagent_develop()).convert(
+        SigmaCollection.from_yaml("""
+            id: 01234567-1234-5678-1234-567890123456
+            title: Test
+            status: test
+            logsource:
+                product: windows
+                category: process_creation
+            detection:
+                sel:
+                    ParentImage: 'C:\\a.exe'
+                    Image|fieldref: parentimage
+                condition: sel
+        """), "conf") == [expected]
+
+
+def test_rule_fieldref_unsupported_referenced_field():
+    with pytest.raises(SigmaTransformationError, match=r"Cannot transform field <ParentUser>\."):
+        uberagent(processing_pipeline=uberagent_develop()).convert(
+            SigmaCollection.from_yaml("""
+                title: Test
+                status: test
+                logsource:
+                    product: windows
+                    category: process_creation
+                detection:
+                    sel:
+                        User|fieldref: ParentUser
+                    condition: sel
+            """))

@@ -13,20 +13,18 @@ class IncludeFieldConditionLowercase(IncludeFieldCondition):
     field name matching.
 
     Methods:
-    - match_field_name(pipeline, field): Check if the given field name (case-insensitive) exists
-                                         in the defined fields list.
+    - match_field_name(field): Check if the given field name (case-insensitive) exists in the
+                               defined fields list.
     """
 
     def match_field_name(
             self,
-            pipeline: "sigma.processing.pipeline.ProcessingPipeline",
             field: Optional[str],
     ) -> bool:
         """
         Match the field name against the list of fields in a case-insensitive manner.
 
         Parameters:
-        - pipeline (ProcessingPipeline): The processing pipeline under consideration.
         - field (Optional[str]): The field name to be matched.
 
         Returns:
@@ -46,23 +44,21 @@ class ExcludeFieldConditionLowercase(IncludeFieldConditionLowercase):
     that a field name (case-insensitive) does not exist in the defined fields list.
 
     Methods:
-    - match_field_name(pipeline, field): Check if the given field name (case-insensitive) does not
-                                         exist in the defined fields list.
+    - match_field_name(field): Check if the given field name (case-insensitive) does not exist
+                               in the defined fields list.
     """
 
     def match_field_name(
             self,
-            pipeline: "sigma.processing.pipeline.ProcessingPipeline",
             field: Optional[str],
     ) -> bool:
         """
         Ensure the field name does not exist in the list of fields in a case-insensitive manner.
 
         Parameters:
-        - pipeline (ProcessingPipeline): The processing pipeline under consideration.
         - field (Optional[str]): The field name to be checked.
 
         Returns:
         - bool: True if the field name does not exist (case-insensitively) in the fields list, otherwise False.
         """
-        return not super().match_field_name(pipeline, field)
+        return not super().match_field_name(field)

@@ -1,9 +1,14 @@
 from dataclasses import dataclass, field
-from typing import Optional, Union, List
+from typing import Optional, Union, List, Tuple
 
 from sigma.exceptions import SigmaTransformationError
-from sigma.processing.transformations import FieldMappingTransformation, DetectionItemTransformation, Transformation
-from sigma.rule import SigmaDetectionItem, SigmaRule, SigmaLogSource
+from sigma.processing.transformations import (
+    DetectionItemFailureTransformation,
+    FieldMappingTransformation,
+    PreprocessingTransformation,
+)
+from sigma.rule import SigmaDetection, SigmaDetectionItem, SigmaRule, SigmaLogSource
+from sigma.types import SigmaFieldReference
 
 
 @dataclass
@@ -15,11 +20,10 @@ class FieldMappingTransformationLowercase(FieldMappingTransformation):
     to be performed in a case-insensitive manner.
 
     Methods:
-    - get_mapping(field): Fetches the mapped value(s) for a given field considering lowercase
-                          comparison of field names.
+    - apply_field_name(field): Fetches the mapped value(s) using case-insensitive field names.
     """
 
-    def get_mapping(self, field: str) -> Union[None, str, List[str]]:
+    def apply_field_name(self, field: Optional[str]) -> Union[None, str, List[str]]:
         """
         Retrieve the mapping for the provided field using case-insensitive comparison.
 
@@ -34,11 +38,37 @@ class FieldMappingTransformationLowercase(FieldMappingTransformation):
                                        (if no mapping exists), a string (single mapping), or a list
                                        of strings (multiple mappings).
         """
-        return super().get_mapping(field.lower())
+        if field is None:
+            return self.mapping.get(field)
+        return super().apply_field_name(field.lower())
+
+    def apply_detection_item(
+        self, detection_item: SigmaDetectionItem
+    ) -> Union[SigmaDetection, SigmaDetectionItem, None]:
+        referenced_mappings: List[Tuple[str, List[str]]] = []
+        for value in detection_item.value:
+            if isinstance(value, SigmaFieldReference) and (
+                self.processing_item is None or self.processing_item.match_field_in_value(value)
+            ):
+                mapped = self.apply_field_name(value.field)
+                if mapped is not None and (
+                    self.processing_item is None or self.processing_item.match_field_name(value.field)
+                ):
+                    referenced_mappings.append(
+                        (value.field, [mapped] if isinstance(mapped, str) else list(mapped))
+                    )
+
+        result = super().apply_detection_item(detection_item)
+
+        if result is not None and self._pipeline is not None:
+            for orig_field, mapped_fields in referenced_mappings:
+                self._pipeline.field_mappings.add_mapping(orig_field, mapped_fields)
+
+        return result
 
 
 @dataclass
-class FieldDetectionItemFailureTransformation(DetectionItemTransformation):
+class FieldDetectionItemFailureTransformation(DetectionItemFailureTransformation):
     """
     A transformation that raises an error for a specific Sigma detection item.
 
@@ -69,15 +99,27 @@ class FieldDetectionItemFailureTransformation(DetectionItemTransformation):
         Raises:
         - SigmaTransformationError: Raised with the formatted message.
         """
-        raise SigmaTransformationError(self.message.format(detection_item.field))
+        field_name = detection_item.field
+        if (
+            self.processing_item is not None
+            and not self.processing_item.match_field_name(detection_item.field)
+        ):
+            for value in detection_item.value:
+                if isinstance(value, SigmaFieldReference) and self.processing_item.match_field_in_value(value):
+                    field_name = value.field
+                    break
+
+        raise SigmaTransformationError(
+            self.message.format(field_name),
+            source=detection_item.source,
+        )
 
 
-class ReferencedFieldTransformation(Transformation):
+class ReferencedFieldTransformation(PreprocessingTransformation):
     """
-    This class extends the `Transformation` class and overrides the `apply` method to transform
-    the `field_mappings` of a given `pipeline` and store the transformed fields in the pipeline's state.
+    Store the active pipeline's final field mappings in the pipeline state.
     """
-    def apply(self, pipeline: "sigma.processing.pipeline.Process", rule: SigmaRule) -> None:
+    def apply(self, rule: SigmaRule) -> None:
         """
         Applies the transformation on the `field_mappings` of the given `pipeline`.
 
@@ -88,7 +130,6 @@ class ReferencedFieldTransformation(Transformation):
         - Stores the list of transformed fields in the `state` of the `pipeline` under the key "Fields".
 
         Parameters:
-        - pipeline (sigma.processing.pipeline.Process): The pipeline on which the transformation is to be applied.
         - rule (SigmaRule): The Sigma rule that is being processed (not used in this transformation).
 
         Raises:
@@ -98,10 +139,13 @@ class ReferencedFieldTransformation(Transformation):
         Returns:
         - None
         """
-        super().apply(pipeline, rule)
+        super().apply(rule)
+        if self._pipeline is None:
+            raise SigmaTransformationError("Transformation pipeline is not set.")
+
         fields: List[str] = []
-        for key in pipeline.field_mappings.keys():
-            value = pipeline.field_mappings[key]
+        for key in self._pipeline.field_mappings.keys():
+            value = self._pipeline.field_mappings[key]
 
             # Check if value is of type set
             if not isinstance(value, set):
@@ -113,15 +157,16 @@ class ReferencedFieldTransformation(Transformation):
                     f"Expected a set with exactly one element for key '{key}', but got {len(value)} elements instead.")
 
             value_str = str(list(value)[0])  # Convert set to list and get the first element
-            fields.append(value_str)
-        pipeline.state["Fields"] = fields
+            if value_str not in fields:
+                fields.append(value_str)
+        self._pipeline.state["Fields"] = fields
 
 @dataclass
-class ChangeLogsourceCategoryTransformation(Transformation):
+class ChangeLogsourceCategoryTransformation(PreprocessingTransformation):
     """
     A class used to replace the log source category in a Sigma rule.
 
-    This class extends the `Transformation` class and overrides the `apply` method
+    This class extends the `PreprocessingTransformation` class and overrides the `apply` method
     to replace the `logsource` category of a given `SigmaRule` with a new category
     defined in the transformation parameters.
 
@@ -140,37 +185,31 @@ class ChangeLogsourceCategoryTransformation(Transformation):
         unchanged.
 
     Parameters:
-    - pipeline (sigma.processing.pipeline.ProcessingPipeline): The pipeline on which the
-        transformation is to be applied.
     - rule (SigmaRule): The Sigma rule whose `logsource` category is to be replaced.
 
     Returns:
     - None
     """
-    def apply(
-        self, pipeline: "sigma.processing.pipeline.ProcessingPipeline", rule: SigmaRule
-    ) -> None:
-        super().apply(pipeline, rule)
+    def apply(self, rule: SigmaRule) -> None:
+        super().apply(rule)
         logsource = SigmaLogSource(self.category, rule.logsource.product, rule.logsource.service)
         rule.logsource = logsource
 
 
 # Convenience to explicitly force Windows logsource product.
 @dataclass
-class ChangeLogsourceCategoryTransformationWindows(Transformation):
+class ChangeLogsourceCategoryTransformationWindows(PreprocessingTransformation):
     """
     A class used to explicitly set the log source product to 'windows' in a Sigma rule.
 
-    This class extends the `Transformation` class and overrides the `apply` method
+    This class extends the `PreprocessingTransformation` class and overrides the `apply` method
     to replace the `logsource` product of a given `SigmaRule` with 'windows', while
     keeping the `category` and `service` unchanged.
 
     Usage:
     Convenience to explicitly force the log source product to 'windows'.
     """
-    def apply(
-        self, pipeline: "sigma.processing.pipeline.ProcessingPipeline", rule: SigmaRule
-    ) -> None:
+    def apply(self, rule: SigmaRule) -> None:
         """
         Applies the transformation on the `logsource` of the given `rule`.
 
@@ -179,13 +218,11 @@ class ChangeLogsourceCategoryTransformationWindows(Transformation):
           the `category` and `service` unchanged.
 
         Parameters:
-        - pipeline (sigma.processing.pipeline.ProcessingPipeline): The pipeline on which the
-          transformation is to be applied.
         - rule (SigmaRule): The Sigma rule whose `logsource` product is to be replaced with 'windows'.
 
         Returns:
         - None
         """
-        super().apply(pipeline, rule)
+        super().apply(rule)
         logsource = SigmaLogSource(rule.logsource.category, "windows", rule.logsource.service)
         rule.logsource = logsource

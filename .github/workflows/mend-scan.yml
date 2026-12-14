@@ -1,0 +1,43 @@
+# Mend SCA and OSR license analysis through the shared workflow in
+# csg-citrix-uberagent/osr-automation; see its README.
+name: Mend Scan SCA
+
+on:
+  schedule:
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+  # The onboarding PR runs a validation scan and an OSR dry run.
+  pull_request:
+    paths: [".github/workflows/mend-scan.yml"]
+
+permissions:
+  contents: read
+
+# Parallel production runs can file duplicate OSR tickets.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mend-scan:
+    name: Mend SCA
+    uses: csg-citrix-uberagent/osr-automation/.github/workflows/reusable-mend-scan.yml@bb95db74fe5f27a1f4f24d4f6405a553d5a2a86b # v3
+    with:
+      project_name: pySigma-backend-cei
+      production_branch: main
+      production_organisation: Citrix-Prod
+      validation_organisation: Citrix
+      oss_license_analysis: true
+      resolve_python: true
+      # The locked markupsafe 2.1.4 has no wheels for Python 3.13.
+      python_version: "3.12"
+      runner_labels: '["self-hosted", "Linux-PR-X64"]'
+    secrets:
+      ARTIFACTORY_USER: ${{ secrets.ARTIFACTORY_READ_USER }}
+      ARTIFACTORY_ACCESS_TOKEN: ${{ secrets.ARTIFACTORY_READ_ACCESS_TOKEN }}
+      MEND_CITRIX_PROD_USERKEY: ${{ secrets.MEND_CITRIX_PROD_USERKEY }}
+      MEND_CITRIX_PROD_APIKEY: ${{ secrets.MEND_CITRIX_PROD_APIKEY }}
+      MEND_CITRIX_USERKEY: ${{ secrets.MEND_CITRIX_USERKEY }}
+      MEND_CITRIX_APIKEY: ${{ secrets.MEND_CITRIX_APIKEY }}
+      OSR_AUTH_USER: ${{ secrets.OSR_AUTH_USER }}
+      OSR_AUTH_PASSWORD: ${{ secrets.OSR_AUTH_PASSWORD }}
