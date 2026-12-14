@@ -21,6 +21,9 @@ concurrency:
 jobs:
   mend-scan:
     name: Mend SCA
+    # main is mirrored to the public repository citrix/pySigma-backend-cei (see
+    # mirror-public.yml), which has no access to osr-automation or these secrets.
+    if: github.repository == 'csg-citrix-uberagent/pySigma-backend-cei'
     uses: csg-citrix-uberagent/osr-automation/.github/workflows/reusable-mend-scan.yml@bb95db74fe5f27a1f4f24d4f6405a553d5a2a86b # v3
     with:
       project_name: pySigma-backend-cei
