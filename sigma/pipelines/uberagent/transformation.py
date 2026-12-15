@@ -7,8 +7,11 @@ from sigma.processing.transformations import (
     FieldMappingTransformation,
     PreprocessingTransformation,
 )
+from sigma.processing.transformations.base import ValueTransformation
 from sigma.rule import SigmaDetection, SigmaDetectionItem, SigmaRule, SigmaLogSource
-from sigma.types import SigmaFieldReference
+from sigma.types import SigmaBool, SigmaExpansion, SigmaFieldReference, SigmaNumber, SigmaString, SigmaType
+
+from sigma.pipelines.uberagent.field import FieldType
 
 
 @dataclass
@@ -65,6 +68,63 @@ class FieldMappingTransformationLowercase(FieldMappingTransformation):
                 self._pipeline.field_mappings.add_mapping(orig_field, mapped_fields)
 
         return result
+
+
+@dataclass
+class FieldValueTypeTransformation(ValueTransformation):
+    """
+    Coerces literal values in a detection item to match the uAQL type of the target field.
+
+    uAQL does not coerce types across string, integer, and boolean comparisons:
+    - String fields: numeric and boolean literals are converted to plain SigmaString values.
+    - Boolean fields: plain case-insensitive "true"/"false" strings are converted to SigmaBool values.
+    """
+
+    target_type: FieldType
+
+    def apply_detection_item(
+        self, detection_item: SigmaDetectionItem
+    ) -> Optional[SigmaDetectionItem]:
+        if (
+            self.processing_item is not None
+            and not self.processing_item.match_field_name(detection_item.field)
+        ):
+            return None
+        return super().apply_detection_item(detection_item)
+
+    def _convert_scalar(self, val: SigmaType) -> Optional[SigmaType]:
+        if self.target_type == FieldType.STRING:
+            if isinstance(val, SigmaNumber):
+                return SigmaString.from_str(str(val))
+            if isinstance(val, SigmaBool):
+                return SigmaString.from_str("true" if val.boolean else "false")
+            return None
+
+        if self.target_type == FieldType.BOOLEAN:
+            if isinstance(val, SigmaString) and not val.contains_special():
+                plain = val.to_plain().lower()
+                if plain == "true":
+                    return SigmaBool(True)
+                if plain == "false":
+                    return SigmaBool(False)
+            return None
+
+        return None
+
+    def apply_value(self, field: Optional[str], val: SigmaType) -> Optional[SigmaType]:
+        if isinstance(val, SigmaExpansion):
+            converted_values = []
+            modified = False
+            for entry in val.values:
+                converted = self.apply_value(field, entry)
+                if converted is not None:
+                    converted_values.append(converted)
+                    modified = True
+                else:
+                    converted_values.append(entry)
+            return SigmaExpansion(converted_values) if modified else None
+
+        return self._convert_scalar(val)
 
 
 @dataclass
