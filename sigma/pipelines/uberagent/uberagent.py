@@ -12,10 +12,10 @@ from sigma.processing.pipeline import ProcessingPipeline, ProcessingItem
 from sigma.processing.transformations import RuleFailureTransformation, SetStateTransformation
 
 from sigma.pipelines.uberagent.condition import ExcludeFieldConditionLowercase, IncludeFieldConditionLowercase
-from sigma.pipelines.uberagent.field import Field
+from sigma.pipelines.uberagent.field import Field, FieldType
 from sigma.pipelines.uberagent.logsource import Logsource
 from sigma.pipelines.uberagent.transformation import ChangeLogsourceCategoryTransformation, FieldMappingTransformationLowercase, \
-    FieldDetectionItemFailureTransformation, ReferencedFieldTransformation
+    FieldDetectionItemFailureTransformation, FieldValueTypeTransformation, ReferencedFieldTransformation
 from sigma.pipelines.uberagent.version import UA_VERSION_6_0, UA_VERSION_6_1, UA_VERSION_6_2, UA_VERSION_7_0, \
     UA_VERSION_7_1, UA_VERSION_7_2, UA_VERSION_7_3, UA_VERSION_7_4, UA_VERSION_7_5, UA_VERSION_8_0, UA_VERSION_8_1, UA_VERSION_9_0, UA_VERSION_DEVELOP, UA_VERSION_CURRENT_RELEASE, Version
 
@@ -41,7 +41,7 @@ ua_process_creation_mapping: Dict[str, Field] = {
     "sha1"                  : Field(UA_VERSION_6_1, "Process.Hash.SHA1"),
     "sha256"                : Field(UA_VERSION_6_1, "Process.Hash.SHA256"),
     "imphash"               : Field(UA_VERSION_6_1, "Process.Hash.IMP"),
-    "signed"                : Field(UA_VERSION_6_1, "Process.IsSigned"),
+    "signed"                : Field(UA_VERSION_6_1, "Process.IsSigned", FieldType.BOOLEAN),
     "signature"             : Field(UA_VERSION_6_1, "Process.Signature"),
     "signaturestatus"       : Field(UA_VERSION_6_1, "Process.SignatureStatus"),
     # ""                    : Field(UA_VERSION_6_1, "Parent.Hash.MD5")
@@ -73,7 +73,7 @@ ua_image_load_mapping: Dict[str, Field] = {
     "sha1"                  : Field(UA_VERSION_6_1, "Image.Hash.SHA1"),
     "sha256"                : Field(UA_VERSION_6_1, "Image.Hash.SHA256"),
     "imphash"               : Field(UA_VERSION_6_1, "Image.Hash.IMP"),
-    "signed"                : Field(UA_VERSION_6_1, "Image.IsSigned"),
+    "signed"                : Field(UA_VERSION_6_1, "Image.IsSigned", FieldType.BOOLEAN),
     "signature"             : Field(UA_VERSION_6_1, "Image.Signature"),
     "signaturestatus"       : Field(UA_VERSION_6_1, "Image.SignatureStatus"),
     "hashes"                : Field(UA_VERSION_6_2, "Image.Hashes")
@@ -111,13 +111,13 @@ ua_network_connection_mapping: Dict[str, Field] = {
     "dst_ip"                : Field(UA_VERSION_6_0, "Net.Target.Ip"),
     "destinationip"         : Field(UA_VERSION_6_0, "Net.Target.Ip"),
     "destinationhostname"   : Field(UA_VERSION_6_0, "Net.Target.Name"),
-    "destinationport"       : Field(UA_VERSION_6_0, "Net.Target.Port"),
+    "destinationport"       : Field(UA_VERSION_6_0, "Net.Target.Port", FieldType.INTEGER),
     # ""                    : Field(UA_VERSION_6_2, "Net.Target.PortName")
     # ""                    : Field(UA_VERSION_6_0, "Net.Target.Protocol")
-    "destinationisipv6"     : Field(UA_VERSION_6_2, "Net.Target.IpIsV6"),
+    "destinationisipv6"     : Field(UA_VERSION_6_2, "Net.Target.IpIsV6", FieldType.BOOLEAN),
     "src_ip"                : Field(UA_VERSION_6_2, "Net.Source.Ip"),
     # ""                    : Field(UA_VERSION_6_2, "Net.Source.Name")
-    "sourceport"            : Field(UA_VERSION_6_2, "Net.Source.Port")
+    "sourceport"            : Field(UA_VERSION_6_2, "Net.Source.Port", FieldType.INTEGER)
     # ""                    : Field(UA_VERSION_6_2, "Net.Source.PortName")
     # ""                    : Field(UA_VERSION_6_2, "Net.Source.IpIsV6")
 }
@@ -469,6 +469,42 @@ def ua_create_mapping(uaVersion: Version, category: Logsource) -> List[Processin
                 rule_condition_linking=any,
                 field_name_conditions=[
                     IncludeFieldConditionLowercase(fields=[field])
+                ]
+            )
+        )
+
+    string_fields = list(dict.fromkeys(
+        str(category.fields[field])
+        for field in keys
+        if category.fields[field].value_type == FieldType.STRING
+    ))
+    if string_fields:
+        items.append(
+            ProcessingItem(
+                identifier=f"ua_{category.name}_coerce_str",
+                transformation=FieldValueTypeTransformation(FieldType.STRING),
+                rule_conditions=deepcopy(category.conditions),
+                rule_condition_linking=any,
+                field_name_conditions=[
+                    IncludeFieldConditionLowercase(fields=string_fields)
+                ]
+            )
+        )
+
+    boolean_fields = list(dict.fromkeys(
+        str(category.fields[field])
+        for field in keys
+        if category.fields[field].value_type == FieldType.BOOLEAN
+    ))
+    if boolean_fields:
+        items.append(
+            ProcessingItem(
+                identifier=f"ua_{category.name}_coerce_bool",
+                transformation=FieldValueTypeTransformation(FieldType.BOOLEAN),
+                rule_conditions=deepcopy(category.conditions),
+                rule_condition_linking=any,
+                field_name_conditions=[
+                    IncludeFieldConditionLowercase(fields=boolean_fields)
                 ]
             )
         )

@@ -727,3 +727,131 @@ def test_rule_fieldref_unsupported_referenced_field():
                         User|fieldref: ParentUser
                     condition: sel
             """))
+
+
+def test_rule_string_field_coerces_numeric_and_boolean_values():
+    assert uberagent(processing_pipeline=uberagent_develop()).convert(
+        SigmaCollection.from_yaml("""
+            title: Test Registry Value Coercion
+            status: test
+            logsource:
+                product: windows
+                category: registry_set
+            detection:
+                sel_int:
+                    Details: 385201
+                sel_mixed:
+                    Details:
+                        - 0
+                        - 'DWORD (0x00000000)'
+                sel_bool:
+                    Details: true
+                condition: sel_int or sel_mixed or sel_bool
+        """)) == [
+            'Reg.Value.Data == "385201" or '
+            'Reg.Value.Data in ["0", "DWORD (0x00000000)"] or '
+            'Reg.Value.Data == "true"'
+        ]
+
+
+def test_rule_boolean_field_coerces_true_false_strings():
+    assert uberagent(processing_pipeline=uberagent_develop()).convert(
+        SigmaCollection.from_yaml("""
+            title: Test Image Signed Coercion
+            status: test
+            logsource:
+                product: windows
+                category: image_load
+            detection:
+                sel:
+                    ImageLoaded|endswith: '\\test.dll'
+                    Signed: 'false'
+                filter:
+                    Signed: 'True'
+                condition: sel and not filter
+        """)) == [
+            'iendswith(Image.Path, "\\\\test.dll") and Image.IsSigned == false and not Image.IsSigned == true'
+        ]
+
+
+def test_rule_boolean_field_preserves_non_boolean_strings_and_wildcards():
+    assert uberagent(processing_pipeline=uberagent_develop()).convert(
+        SigmaCollection.from_yaml("""
+            title: Test Image Signed With Empty, Dash, And Wildcard
+            status: test
+            logsource:
+                product: windows
+                category: image_load
+            detection:
+                sel:
+                    ImageLoaded|endswith: '\\test.dll'
+                filter_signed:
+                    Signed: 'true'
+                filter_empty:
+                    Signed:
+                        - ''
+                        - '-'
+                filter_wildcard:
+                    Signed|contains: 'true'
+                condition: sel and not 1 of filter_*
+        """)) == [
+            'iendswith(Image.Path, "\\\\test.dll") and not '
+            '(Image.IsSigned == true or Image.IsSigned in ["", "-"] or icontains(Image.IsSigned, "true"))'
+        ]
+
+
+def test_rule_boolean_field_list_and_other_categories():
+    assert uberagent(processing_pipeline=uberagent_develop()).convert(
+        SigmaCollection.from_yaml("""
+            title: Test Process Signed Coercion
+            status: test
+            logsource:
+                product: windows
+                category: process_creation
+            detection:
+                sel:
+                    Signed:
+                        - 'true'
+                        - 'false'
+                condition: sel
+        """)) == ['Process.IsSigned == true or Process.IsSigned == false']
+
+    assert uberagent(processing_pipeline=uberagent_develop()).convert(
+        SigmaCollection.from_yaml("""
+            title: Test Network Boolean And Integer Fields
+            status: test
+            logsource:
+                product: windows
+                category: network_connection
+            detection:
+                sel:
+                    DestinationIsIpv6: 'true'
+                    DestinationPort: 443
+                    SourcePort: 54321
+                condition: sel
+        """)) == ['Net.Target.IpIsV6 == true and Net.Target.Port == 443 and Net.Source.Port == 54321']
+
+
+def test_rule_fieldref_does_not_trigger_value_coercion_on_other_field():
+    from sigma.pipelines.uberagent.condition import IncludeFieldConditionLowercase
+    from sigma.pipelines.uberagent.field import FieldType
+    from sigma.pipelines.uberagent.transformation import FieldValueTypeTransformation
+    from sigma.processing.pipeline import ProcessingItem
+    from sigma.rule import SigmaDetectionItem
+    from sigma.types import SigmaFieldReference, SigmaNumber
+
+    item = ProcessingItem(
+        identifier="test_coerce_str",
+        transformation=FieldValueTypeTransformation(FieldType.STRING),
+        field_name_conditions=[
+            IncludeFieldConditionLowercase(fields=["Reg.Value.Data"])
+        ],
+    )
+    detection_item = SigmaDetectionItem(
+        field="Net.Target.Port",
+        modifiers=[],
+        value=[SigmaFieldReference("Reg.Value.Data"), SigmaNumber(443)],
+    )
+    assert item.match_detection_item(detection_item) is True
+    assert item.transformation.apply_detection_item(detection_item) is None
+    assert detection_item.value == [SigmaFieldReference("Reg.Value.Data"), SigmaNumber(443)]
